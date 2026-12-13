@@ -1,0 +1,20 @@
+# Run: maestro test e2e/flows/login-and-save.yaml
+# Needs the app installed on a running emulator. Demo account: emilys / emilyspass
+appId: com.colourway
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: "login-submit"
+- tapOn:
+    id: "demo-account"
+- tapOn:
+    id: "login-submit"
+- assertVisible:
+    id: "explore-list"
+- tapOn:
+    id: "save-toggle-.*"   # saves the first country on screen
+- tapOn:
+    id: "tab-wishlist"
+- assertVisible:
+    id: "wishlist-row-.*"
