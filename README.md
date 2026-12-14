@@ -1,97 +1,144 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# Colourway
 
-# Getting Started
+A discovery app for countries, every world region has its own colour, so scrolling the list feels like reading a colour map.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+- **Index:** 234073L
+- **Domain:** Travel & Countries
+- **Twist:** Infinite scroll
+- **Bonus:** Dark mode toggle, remembered after restart
+- **Stack:** React Native CLI 0.87, TypeScript, Redux Toolkit + RTK Query, React Navigation, MMKV, Keychain
 
-## Step 1: Start Metro
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+## Features
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+- **Authentication:** register (simulated) and sign in with DummyJSON, with form validation and clear error messages. The access token is stored in Keychain/Keystore, never in AsyncStorage or MMKV. Logout clears the session.
+- **Explore:** a responsive grid (2, 3 or 4 columns depending on screen width) with loading, error + retry and empty states.
+- **Twist, infinite scroll:** the list loads 24 countries per page from a real paged API, shows a "loading more" footer, supports pull-to-refresh, and never shows the same country twice.
+- **Details:** receives only a country code, loads its own data, and has a wishlist toggle.
+- **Favourites:** add/remove from the list and from Details. The Wishlist tab survives app restarts and is saved per signed-in user.
+- **Dark mode:** a switch on the Profile tab, remembered after restart.
+- **Accessibility:** touch targets of at least 48 dp, accessibility labels and states on buttons.
 
-```sh
-# Using npm
-npm start
+## Getting started
 
-# OR using Yarn
-yarn start
+Requirements: Node 22.11 or newer, JDK 17, Android Studio with an emulator (see the
+[React Native environment setup](https://reactnative.dev/docs/set-up-your-development-environment)).
+
+```bash
+git clone https://github.com/Pasan-Yashobha/colourway-discovery-app.git
+cd colourway
+npm install
+cp .env.example .env        # Windows PowerShell: copy .env.example .env
+npx react-native start --reset-cache
 ```
 
-## Step 2: Build and run your app
+In a second terminal, with an Android emulator running:
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
-
-### Android
-
-```sh
-# Using npm
-npm run android
-
-# OR using Yarn
-yarn android
+```bash
+npx react-native run-android
 ```
 
-### iOS
+Sign in with **Use the demo account** (`emilys` / `emilyspass`).
 
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
+### Scripts
 
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
-
-```sh
-bundle install
+```bash
+npm test               # Jest unit tests
+npx tsc --noEmit       # TypeScript type check
+npm run lint           # ESLint
+maestro test e2e/flows/login-and-save.yaml   # end-to-end (needs Maestro and a running emulator)
 ```
 
-Then, and every time you update your native dependencies, run:
+## Architecture
 
-```sh
-bundle exec pod install
+The code is organised **by feature** (Session 2): a file lives with the one feature that uses it,
+and shared UI lives in `components/`.
+
+```
+src/
+  api/          baseApi (one RTK Query API), config, error strings
+  components/   shared UI: Button, TextField, FlagOrb, loading/error/empty views
+  features/
+    auth/       api, slice, thunks, validation, Login and Register screens
+    discover/   paged list API, mappers, feed slice + thunk, Explore screen, DestinationCard
+    details/    detail API, Details screen
+    favourites/ slice, MMKV storage, Wishlist screen
+    profile/    Profile screen, dark mode switch
+  navigation/   typed param lists, AuthStack, MainTabs with Explore and Wishlist stacks
+  services/     secureStorage (Keychain), storage (MMKV)
+  store/        configureStore, typed hooks, favourites persistence
+  theme/        design tokens and ThemeProvider
+  utils/        error messages, number formatting
+__tests__/      Jest unit tests
+e2e/flows/      Maestro flow
 ```
 
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
+**Data flow for the list:** `ExploreScreen` → `loadFeed` thunk → RTK Query endpoint
+(`discoverApi`) → `feedSlice` → selectors → `FlatList`. The screen never calls the network itself.
 
-```sh
-# Using npm
-npm run ios
+### APIs
 
-# OR using Yarn
-yarn ios
+| API | Used for |
+|---|---|
+| DummyJSON `/auth/login`, `/users/add` | sign in and simulated registration |
+| api.first.org `/data/v1/countries?limit&offset` | the paged country list (name and region) |
+| REST Countries `/alpha` | flags, capitals, population, and the Details screen |
+
+**Why not REST Countries alone?** The brief suggests REST Countries, but it returns everything
+in one response and has no server-side paging. For a genuine infinite scroll I wanted real
+`limit` and `offset` pages, so the list comes from api.first.org and REST Countries adds the rich data.
+The brief allows another free API in the same domain if justified; this is the justification.
+
+### Navigation
+
+```
+Root
+ ├─ Auth stack:  Login, Register               (when there is no token)
+ └─ Bottom tabs:                                (when signed in)
+      ├─ Explore stack:   Explore → Details { code }
+      ├─ Wishlist stack:  Wishlist → Details { code }
+      └─ Profile
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+All param lists are typed in `src/navigation/types.ts`.
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+## State management choice
 
-## Step 3: Modify your app
+I used **Redux Toolkit**, with **RTK Query** for server reads and **thunks** with slices for the logic
+that belongs to the app.
 
-Now that you have successfully run the app, let's make changes!
+- **RTK Query:** the login and register calls, the paged list request, and the per-country details (cached by country code).
+- **Thunks + slices:** signing in and out, restoring the session on launch, and the infinite-scroll feed.
+- **Not Redux-Saga:** the flows in this app are short and linear, so plain `async` thunks are easier to read and test.
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+## Key decisions
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+> Replace this section with your own words before submitting. The points below are drafts based on
+> how the code actually works; keep only what you can explain, and rewrite each in your own voice.
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+1. **A paged API for the list.** I chose api.first.org for the list because it has real `limit`/`offset` paging. REST Countries then adds flags and capitals for just those codes. If the second call fails, the page still shows with fallback flags.
+2. **Entity adapter for the feed.** Countries are stored by their country code using `createEntityAdapter`. When the same country arrives twice, it is updated instead of added again, so duplicates cannot happen. A unit test covers this.
+3. **A generation counter.** Each initial load or refresh bumps a counter. If a slow "load more" answer arrives after the user refreshed, the answer's counter is old and it is ignored, so it cannot corrupt the new list.
+4. **Guards inside the thunk.** `onEndReached` can fire many times, so `loadFeed` checks first whether a load is already running or whether there are no more pages.
+5. **Thunks instead of sagas.** The lectures showed sagas for auth. The brief allows thunks, and for this app they are simpler to follow. I understand sagas would be better for cancellation and complex retry flows, which I do not need here.
+6. **Where data is stored.** Tokens go in Keychain/Keystore because they grant access. The profile, the wishlist (saved per user id) and the theme go in MMKV because they are not secret.
+7. **Details receive a code, not an object.** The screen loads its own data, so it works from any entry point and stays correct if the data changes.
+8. **Colour by region.** Each tile is painted in its region colour, which makes the list easy to scan and gives the app its own look. The colours were picked so white text passes contrast on every tile.
 
-## Congratulations! :tada:
+## Testing
 
-You've successfully run and modified your React Native App. :partying_face:
+Jest unit tests in `__tests__/` cover:
 
-### Now what?
+- sign-in and registration validation rules
+- API error mapping (`getErrorMessage`)
+- the favourites reducer and the safe parsing of stored data
+- the infinite-scroll feed reducer: paging, duplicates, refresh, stale responses, failures
+- response mappers, formatting helpers and the tab badge
 
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
+A Maestro flow in `e2e/flows/login-and-save.yaml` signs in, saves a country and checks the Wishlist tab.
 
-# Troubleshooting
+## Known limitations
 
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+- DummyJSON only simulates registration, so a newly registered user cannot sign in afterwards. The app says so and offers the demo account.
+- The list needs api.first.org to be reachable. If it is down, Explore shows an error with a Retry button.
+- Wishlist changes are stored on the device only; there is no sync.
